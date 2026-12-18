@@ -35,7 +35,7 @@ uniform float u_lightIntensity;
 uniform vec2 u_lookAtPoint;
 
 uniform sampler2D u_perlinTex;
-uniform vec3 u_samples[64];
+uniform vec2 u_samples[10];
 
 // Sphere structure
 // Must be consistent with struct Sphere defined in utils.h
@@ -112,6 +112,12 @@ float rand(float _x)
 	return fract( sin(_x) * 43758.5453 );
 }
 
+float rand(vec2 _st)
+{
+    return fract( sin(dot(_st.xy, vec2(12.9898,78.233))) * 43758.5453123 );
+}
+
+
 // Calculate if there is a ray/sphere intersection and return factor t 
 // intesection x = _rayOrig + t * _rayDir
 float hasIntersect(vec3 _rayOrig, vec3 _rayDir, vec3 _sphereCenter, float _sphereRadius)
@@ -162,50 +168,32 @@ float hasIntersect(vec3 _rayOrig, vec3 _rayDir, vec3 _sphereCenter, float _spher
 
 // Calculate a random reflection vector.
 // Direction of reflection is randomly sampled in a hemisphere around surface normal.
-vec3 randomReflection(vec3 _normalVec, ivec2 _dims, ivec2 _pixelCoords, int _cptBounce)
+vec3 randomReflection(vec3 _normalVec, vec2 _texCoords, vec2 _offset1, vec2 _offset2)
 {
+	// Get 2 random vectors by sampling noise texture at different texCoords 
+	vec2 texCoords1 = _texCoords + _offset1;
+	vec2 texCoords2 = _texCoords.yx + _offset2;
 
-	// RANDOM DIRECTION:
-	
-	// UV coords of the current point in the noise texture 
-	vec2 noiseTexCoords = vec2( float(_pixelCoords.x + u_cptSample)/float(_dims.x), float(_pixelCoords.y + _cptBounce)/float(_dims.y) );
-	// read random direction vector from noise texture
-	vec3 randomVec = texture(u_perlinTex, noiseTexCoords).xyz; 
-	
-	// If the normal vector is aligned with X or Y axis, the tangent will always be the same, and therefore the TBN matrix as well.
-	// We avoid that by switching randomVec coords in such a case
-	if( abs(_normalVec.x) > abs(_normalVec.y) && abs(_normalVec.x) > abs(_normalVec.z) )
-	{
-		randomVec = vec3(randomVec.z, randomVec.y, randomVec.x);
-	}
-	else if( abs(_normalVec.y) > abs(_normalVec.x) && abs(_normalVec.y) > abs(_normalVec.z) )
-	{
-		randomVec = vec3(randomVec.x, randomVec.z, randomVec.y);
-	}
-	randomVec = normalize(randomVec);
-	
-	
-	// BUILD TBN MATRIX:
-	
-	// Tangent is defined as the tangential component of the random vector.
-	// This way the TBN matrix includes a random rotation alon normal axis
-	vec3 tangent = normalize(randomVec - _normalVec * dot(randomVec, _normalVec));
+	vec3 randomVec1 = texture(u_perlinTex, texCoords1).rgb * 2.0 - 1.0;
+	vec3 randomVec2 = texture(u_perlinTex, texCoords2).rgb * 2.0 - 1.0;
+
+	randomVec1 = normalize(randomVec1);
+	randomVec2 = normalize(randomVec2);
+
+	// Tangent is defined as the tangential component of randomVec1
+	// Tangent and Normal are then used to build TBN matrix
+	// This way the TBN matrix includes a random rotation along normal axis
+	vec3 tangent = normalize(randomVec1 - _normalVec * dot(randomVec1, _normalVec));
 	vec3 bitangent = cross(_normalVec, tangent);
 	mat3 TBN = mat3(tangent, bitangent, _normalVec); 
-	
-	// RANDOM ROTATION:
-	
-	// 64 randomly sampled vectors (in tangent space) are given in u_samples.
-	// Given the coords of current pixel, we calculate an index in [0;64] to get on of these vectors
-	float randVal = rand(randomVec.x * u_cptSample + randomVec.y * _cptBounce) * 64;
-	int index = int(randVal) % 64;
-	// Random vector is multiplied by TBN so its coords are transformed from tangent space to view space.
-	// Camera is at origin, therefore there is no difference between view space and world space.
-	// TBN contains random rotation. The combination of randomly sampled direction and randomly sampled rotation give a pseudo random vector.
-	vec3 sampleVec = TBN * u_samples[index];
+
+	// randomVec2 transformed to tangent space using TBN
+	// Result is a random reflection
+	vec3 sampleVec = TBN * randomVec2;
 	
 	return normalize(sampleVec);
 }
+
 
 // Calculate a perfect, mirror-like, reflection vector.
 vec3 perfectReflection(vec3 _rayDir, vec3 _normalVec)
@@ -235,7 +223,6 @@ void main()
 	// get index in global work group i.e x,y position
 	ivec2 pixel_coords = ivec2(gl_GlobalInvocationID.xy);
 
-
 	// map image pixels to camera viewport
 	float max_x = 2.5 * aspectRatio;
 	float max_y = 2.5;
@@ -245,6 +232,10 @@ void main()
 	float x = (float(pixel_coords.x  - dims.x / 2 ) / dims.x);
 	float y = (float(pixel_coords.y  - dims.y / 2 ) / dims.y);
 
+	// pixel coords in texture space
+	vec2 texCoords = vec2( float(pixel_coords.x)/float(dims.x), float(pixel_coords.y)/float(dims.y) );
+	// sample varying offset
+	vec2 offset1 = u_samples[u_cptSample].rg;
 
 	// init sample color to black
 	vec4 sample_color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -262,8 +253,10 @@ void main()
 		//for each bounce
 		vec3 albedoColorPrev = vec3(1.0,1.0,1.0);
 		bool stop = false;
-		for(int cptBounce = 0; cptBounce < u_nbBounces && !stop; cptBounce++)
+		for(int cptBounce = 1; cptBounce <= u_nbBounces && !stop; cptBounce++)
 		{
+			// bounce varying offset
+			vec2 offset2 = offset1 + u_samples[cptBounce].rg;
 			
 			float minT = 1e20;
 			int idSphere = -1;
@@ -324,7 +317,7 @@ void main()
 						}
 					}
 					vec3 directLighting = vec3(0.0, 0.0, 0.0);
-					// compute lighting if hitpoint is not in shadow	
+					// compute direct lighting if hitpoint is not in shadow	
 					if(hit == false)
 					{
 						float cos_a_max = sqrt(1.0 - spheres[spheres.length()-1].radius * spheres[spheres.length()-1].radius / dot( (pos - spheres[spheres.length()-1].center),(pos-spheres[spheres.length()-1].center) ) );
@@ -416,10 +409,8 @@ void main()
 
 				// Uniform reflection in all directions, 
 				// simulated by average of several random reflections (Monte-Carlo)
-				ray_dir = randomReflection(normalVec, dims, pixel_coords, cptBounce);
+				ray_dir = randomReflection(normalVec, texCoords, offset1, offset2);
 			}
-
-			
 			
 		} // end for each bounce
 		
