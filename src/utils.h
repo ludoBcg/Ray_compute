@@ -355,8 +355,8 @@ inline float lerp(float a, float b, float f)
     return a + f * (b - a);
 }  
 
-// Compute a list of randomly sampled 3D vecors
-inline void buildRandKernel(std::vector<glm::vec3>& _ssaoKernel)
+// Compute a list of randomly sampled 2D vecors
+inline void buildRandKernel(std::vector<glm::vec2>& _ssaoKernel, const int _nbSamples)
 {
     _ssaoKernel.clear(); 
 
@@ -365,23 +365,17 @@ inline void buildRandKernel(std::vector<glm::vec3>& _ssaoKernel)
     std::default_random_engine generator;
 
     int i = 0;
-    while(i < 64)
+    while(i < _nbSamples)
     {
-        glm::vec3 sample( randomFloats(generator) * 2.0 - 1.0, 
-                          randomFloats(generator) * 2.0 - 1.0, 
-                          randomFloats(generator) );
+        glm::vec2 sample( randomFloats(generator) * 2.0 - 1.0, 
+                          randomFloats(generator) * 2.0 - 1.0 );
         if( glm::length(sample) <= 1.0)
         {
-            sample  = glm::normalize(sample);
+            sample = glm::normalize(sample);
             sample *= randomFloats(generator);
-            float scale = (float)i / 64.0f; 
 
-            // scale samples s.t. they're more aligned to center of kernel
-            scale = lerp(0.1f, 1.0f, scale * scale);
-            //sample *= scale;                      // remove artifacts !!!
             _ssaoKernel.push_back(sample);  
             i++;
-
         }
     }
 }

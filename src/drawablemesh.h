@@ -61,9 +61,6 @@ class DrawableMesh
         |                                              GETTERS/SETTERS                                                |
         +-------------------------------------------------------------------------------------------------------------*/
 
-        inline void setSSAOKernel(std::vector<glm::vec3>& _ssaoKernel) { m_ssaoKernel = _ssaoKernel; }
-        inline void setNoiseTex(GLuint _noiseTex) { m_noiseTex = _noiseTex; }
-
 
         /*------------------------------------------------------------------------------------------------------------+
         |                                               OTHER METHODS                                                 |
@@ -96,18 +93,14 @@ class DrawableMesh
         |                                                ATTRIBUTES                                                   |
         +-------------------------------------------------------------------------------------------------------------*/
 
-        GLuint m_meshVAO;           /*!< mesh VAO */
-        GLuint m_defaultVAO;        /*!< default VAO */
+        GLuint m_meshVAO = 0;       /*!< mesh VAO */
 
-        GLuint m_vertexVBO;         /*!< name of vertex 3D coords VBO */
-        GLuint m_uvVBO;             /*!< name of UV coords VBO */
-        GLuint m_indexVBO;          /*!< name of index VBO */
+        GLuint m_vertexVBO = 0;     /*!< name of vertex 3D coords VBO */
+        GLuint m_uvVBO = 0;         /*!< name of UV coords VBO */
+        GLuint m_indexVBO = 0;      /*!< name of index VBO */
 
         int m_numVertices;          /*!< number of vertices in the VBOs */
         int m_numIndices;           /*!< number of indices in the index VBO */
-
-        GLuint m_noiseTex;          /*!< index of noise texture */
-        std::vector<glm::vec3> m_ssaoKernel;
 
 };
 #endif // DRAWABLEMESH_H

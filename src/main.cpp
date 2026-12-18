@@ -31,6 +31,8 @@ int m_winHeight = 600;              /*!<  window height */
 const unsigned int TEX_WIDTH = 512, TEX_HEIGHT = 512  ; /*!< textures dimensions  */
 
 // Path tracing parameters
+const int m_maxSamples = 10;                /*!<  maximum number of samples per pixel */
+const int m_maxBounces = 5;                 /*!<  maximum umber of bounces */
 int m_nbSamples = 1;                        /*!<  number of samples per pixel */
 int m_nbBounces = 2;                        /*!<  number of bounces (i.e., depth of path tracing) */
 float m_lightIntensity = 1000.0f;           /*!<  light emission intensity */
@@ -45,14 +47,14 @@ GLuint m_ubo;                   /*!<  Sphere geometry Uniform Buffer Object */
 
 // Textures
 GLuint m_screenTex;             /*!< Destination texture for screen-space processing (stores final lighting result) */
-GLuint m_perlinTex;
+GLuint m_perlinTex;             /*!< Perlin noise texture */
 
 // shader programs
 GLuint m_programQuad;           /*!< handle of the program object (i.e. shaders) for screen quad rendering */
 GLuint m_programRay;            /*!< compute shader for ray tracing*/
 
 glm::ivec3 m_maxWorkGroupCount;             /*!< work group count */
-std::vector<glm::vec3> m_ssaoKernel;        /*!< randomly sampled 3D vecors */
+std::vector<glm::vec2> m_ssaoKernel;        /*!< randomly sampled 2D vecors */
 std::vector<unsigned char> m_zeroBuffer;    /*!< zero buffer used to clear screen texture */
 
 std::string shaderDir = "../../src/shaders/";   /*!< relative path to shaders folder  */
@@ -114,7 +116,7 @@ void initialize()
     m_programQuad = loadShaderProgram(shaderDir + "quadTex.vert", shaderDir + "quadTex.frag");
     m_programRay = loadCompShaderProgram(shaderDir + "rayTrace.comp");
 
-    buildRandKernel(m_ssaoKernel);
+    buildRandKernel(m_ssaoKernel, m_maxSamples);
     buildPerlinTex(m_perlinTex, TEX_WIDTH, TEX_HEIGHT, 200.0f);
 
     createSpheresUBO(m_spheres, m_ubo);
@@ -126,6 +128,9 @@ void setupImgui(GLFWwindow *window)
 {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    // Disables saving/loading of imgui.ini
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
     // Scale font for hdpi screen 
     ImFontConfig cfg;
     ImGui::GetIO().Fonts->AddFontDefault(&cfg)->Scale = 1.5f;
@@ -179,17 +184,17 @@ void renderRays()
     glUniform1f(glGetUniformLocation(m_programRay, "u_lightIntensity"), m_lightIntensity);
     glUniform2fv(glGetUniformLocation(m_programRay, "u_lookAtPoint"), 1, &m_lookAtPoint[0]);
 
-    for(unsigned int i = 0; i < 64; ++i)
+    for(unsigned int i = 0; i < 10 /*m_maxSamples*/; ++i)
     {
         std::string str = "u_samples[" + std::to_string(i) + "]";
-        glm::vec3 myVec = m_ssaoKernel[i];
-        glUniform3fv(glGetUniformLocation(m_programRay, str.c_str()), 1, &myVec[0]);
+        glm::vec2 myVec = m_ssaoKernel[i];
+        glUniform2fv(glGetUniformLocation(m_programRay, str.c_str()), 1, &myVec[0]);
     }
 
     glUniform1i(glGetUniformLocation(m_programRay, "u_perlinTex"), 0);
 
     // call compute shader for each sample, and add result into screen texture
-    for(int cptSample = 0; cptSample < m_nbSamples; cptSample++)
+    for(int cptSample = 1; cptSample <= m_nbSamples; cptSample++)
     {
         glUniform1i(glGetUniformLocation(m_programRay, "u_cptSample"), cptSample);
 
@@ -306,9 +311,9 @@ void runGUI()
         float frameRate = ImGui::GetIO().Framerate;
         ImGui::Text("FrameRate: %.3f ms/frame (%.1f FPS)", 1000.0f / frameRate, frameRate);
 
-        ImGui::SliderInt("Samples per pixel", &m_nbSamples, 1, 10);
+        ImGui::SliderInt("Samples per pixel", &m_nbSamples, 1, m_maxSamples);
 
-        ImGui::SliderInt("Number of bounces", &m_nbBounces, 1, 5);
+        ImGui::SliderInt("Number of bounces", &m_nbBounces, 1, m_maxBounces);
 
         ImGui::SliderFloat("Light intensity", &m_lightIntensity, 0.0f, 2000.0f, "%.0f");
         

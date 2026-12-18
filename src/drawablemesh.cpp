@@ -73,7 +73,7 @@ void DrawableMesh::createQuadVAO()
     glVertexAttribPointer(UV, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indexVBO);
-    glBindVertexArray(m_defaultVAO); // unbinds the VAO
+    glBindVertexArray(0); // unbinds the VAO
 
     // Additional information required by draw calls
     m_numVertices = (int)vertices.size();
@@ -108,7 +108,7 @@ void DrawableMesh::drawScreenQuad(GLuint _program, GLuint _tex)
 
         glDrawElements(GL_TRIANGLES, m_numIndices, GL_UNSIGNED_INT, 0);
 
-        glBindVertexArray(m_defaultVAO);
+        glBindVertexArray(0);
 
 
         glUseProgram(0);
